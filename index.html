@@ -40,7 +40,7 @@ dialog{width:min(650px,calc(100% - 26px));max-height:90vh;overflow:auto;backgrou
 </dialog>
 <script>
 const DB_NAME='image-catalog-db', STORE='images';
-let db, records=[], editingId=null, pendingFile=null, previewUrl=null;
+let db, records=[], editingId=null, pendingFile=null, previewUrl=null, fileQueue=[];
 const $=id=>document.getElementById(id);
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function allRecords(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
@@ -55,14 +55,14 @@ function openEditor(item=null,file=null){editingId=item?.id||null;pendingFile=fi
 function editImage(id){const item=records.find(x=>x.id===id);if(item)openEditor(item)}
 function closeEditor(){$('editor').close();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;pendingFile=null}
 $('addInfo').onclick=()=>addInfoRow();$('closeModal').onclick=closeEditor;$('cancelEdit').onclick=closeEditor;
-$('editForm').onsubmit=async e=>{e.preventDefault();const old=records.find(x=>x.id===editingId);const infos=[...$('infoList').querySelectorAll('.infoitem')].map(r=>({label:r.querySelector('.info-label').value.trim(),value:r.querySelector('.info-value').value.trim()})).filter(i=>i.label||i.value);if(!old&&!pendingFile){alert('Escolha uma imagem primeiro.');return}const item={id:old?.id||makeId(),name:$('imageName').value.trim(),title:$('imageTitle').value.trim(),description:$('imageDescription').value.trim(),infos,blob:pendingFile||old.blob,updatedAt:Date.now()};await saveRecord(item);closeEditor();await refresh()};
+$('editForm').onsubmit=async e=>{e.preventDefault();const old=records.find(x=>x.id===editingId);const infos=[...$('infoList').querySelectorAll('.infoitem')].map(r=>({label:r.querySelector('.info-label').value.trim(),value:r.querySelector('.info-value').value.trim()})).filter(i=>i.label||i.value);if(!old&&!pendingFile){alert('Escolha uma imagem primeiro.');return}const item={id:old?.id||makeId(),name:$('imageName').value.trim(),title:$('imageTitle').value.trim(),description:$('imageDescription').value.trim(),infos,blob:pendingFile||old.blob,updatedAt:Date.now()};await saveRecord(item);closeEditor();await refresh();if(fileQueue.length){const next=fileQueue.shift();openEditor(null,next)}};
 $('deleteImage').onclick=async()=>{if(editingId&&confirm('Excluir esta imagem e suas informações?')){await removeRecord(editingId);closeEditor();await refresh()}};
 function download(name,content,type='text/plain;charset=utf-8'){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([content],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
 function safeName(s){return(s||'imagem').replace(/[\\/:*?"<>|]+/g,'-').replace(/\s+/g,'-')}
 function recordText(x){return ['ARQUIVO: '+x.name,'TÍTULO: '+(x.title||'Não informado'),'DESCRIÇÃO: '+(x.description||'Não informada'),...(x.infos||[]).map(i=>i.label+': '+i.value),'','─'.repeat(48),''].join('\n')}
 function exportText(x){if(x)download(safeName(x.name).replace(/\.[^.]+$/,'')+'.txt',recordText(x))}
 $('exportAll').onclick=()=>{if(!records.length){alert('Adicione pelo menos uma imagem antes de exportar.');return}download('image-catalog.txt',records.map(recordText).join('\n'))};
-function chooseFiles(files){[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>openEditor(null,f))}
+function chooseFiles(files){fileQueue=[...files].filter(f=>f.type.startsWith('image/'));if(fileQueue.length){const next=fileQueue.shift();openEditor(null,next)}}
 $('addButton').onclick=$('addTop').onclick=()=>$('fileInput').click();$('fileInput').onchange=e=>{chooseFiles(e.target.files);e.target.value=''};$('search').oninput=render;
 $('gallery').addEventListener('dragover',e=>e.preventDefault());
 (async()=>{try{db=await openDB();await refresh()}catch(e){console.error(e);alert('Não foi possível abrir o armazenamento local deste navegador.')}})();
